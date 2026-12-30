@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>1월 회식 날짜 정하기</title>
+<title>날짜 취합</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <style>
 /* 레이아웃: 한 화면 폭 520px 컬럼. 위에서부터 이름 → 월~금 5열 달력 → 순위 → 참여자 */
@@ -73,20 +73,37 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
 .err{color:#c0392b;font-size:13px;min-height:18px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;padding:8px 14px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+
+.sub{margin:4px 0 0;color:var(--sub);font-size:14px}
+.form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.form label.row{flex-direction:row;align-items:center;gap:10px;font-weight:500}
+.form input[type=text],.form input[type=month]{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 12px;font-size:16px;width:100%;font-weight:400}
+.form input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.form small{color:var(--sub);font-weight:400}
+.go{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:12px;font-weight:700;font-size:16px;cursor:pointer;text-align:center;text-decoration:none;display:block}
+.go[disabled]{opacity:.6}
+.ghost{background:none;border:1.5px solid var(--line);border-radius:10px;padding:11px;font-weight:600;font-size:15px;cursor:pointer;text-align:center;text-decoration:none;color:var(--ink);display:block}
+.linkbox{word-break:break-all;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;font-size:14px;user-select:all;-webkit-user-select:all}
+.foot{text-align:center;font-size:13px}
+.foot a{color:var(--accent);font-weight:600;text-decoration:none}
+.grid.w7,.dow.w7{grid-template-columns:repeat(7,1fr);gap:4px}
+.grid.w7 .day{min-height:64px}
+.grid.w7 .day .n{font-size:16px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap" id="viewPoll" hidden>
   <header>
-    <h1>1월 회식, 언제가 좋으세요?</h1>
-    <p>2027년 1월 평일 중 참석 가능한 날짜를 모두 눌러 주세요.</p>
+    <h1 id="pTitle">불러오는 중…</h1>
+    <p id="pSub"></p>
   </header>
 
   <div class="me"><span><b id="meName">이름 미입력</b> 님으로 참여 중</span><button class="link" id="rename" type="button">이름 바꾸기</button></div>
-  <div class="banner" id="demo" hidden><b>미리보기 모드</b> · 아직 공용 저장소가 연결되지 않아 내 기기에만 저장돼요.</div>
 
   <div class="cal">
-    <div class="dow"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span></div>
+    <div class="dow" id="dow"></div>
     <div class="grid" id="grid"></div>
     <div class="hint"><span>✓ 내가 고른 날 · 색이 진할수록 많이 가능</span><span id="status">불러오는 중…</span></div>
   </div>
@@ -100,6 +117,41 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
     <h2>참여한 사람 <span id="pc"></span></h2>
     <div class="people" id="people"></div>
   </section>
+
+  <div class="foot"><a href="?new">+ 새 취합 만들기</a></div>
+</div>
+
+<div class="wrap" id="viewNew" hidden>
+  <header>
+    <h1>새 날짜 취합 만들기</h1>
+    <p class="sub">제목과 월을 정하면 공유할 링크가 만들어져요.</p>
+  </header>
+  <form class="form" id="newForm">
+    <label>제목
+      <input type="text" id="fTitle" maxlength="30" autocomplete="off" placeholder="예: 2월 회식, 언제가 좋으세요?">
+    </label>
+    <label>월
+      <input type="month" id="fMonth">
+    </label>
+    <label class="row"><input type="checkbox" id="fWeekend"> 주말(토·일)도 포함</label>
+    <label class="row"><input type="checkbox" id="fHoliday" checked> 공휴일은 선택 못 하게 막기 <small>(2027년 기준)</small></label>
+    <label>추가로 뺄 날짜 <small>쉼표로 구분 · 예: 5, 12, 20</small>
+      <input type="text" id="fExclude" inputmode="numeric" autocomplete="off" placeholder="없으면 비워 두세요">
+    </label>
+    <div class="err" id="newErr"></div>
+    <button class="go" type="submit" id="fGo">링크 만들기</button>
+  </form>
+  <div class="form" id="made" hidden>
+    <b>만들어졌어요. 이 링크를 공유하세요.</b>
+    <div class="linkbox" id="madeLink"></div>
+    <button class="go" type="button" id="copy">링크 복사</button>
+    <a class="ghost" id="open" href="#">취합 화면 열기</a>
+  </div>
+</div>
+
+<div class="wrap" id="viewMissing" hidden>
+  <header><h1>취합을 찾을 수 없어요</h1><p class="sub">링크가 잘못됐거나 삭제된 취합이에요.</p></header>
+  <a class="go" href="?new">새 취합 만들기</a>
 </div>
 
 <div class="modal" id="modal" hidden>
@@ -114,52 +166,62 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
 <div class="toast" id="toast"></div>
 
 <script>
-/* ───────── 설정: Firebase Realtime Database 주소를 여기에 붙여넣으세요 ─────────
-   예) "https://my-project-default-rtdb.asia-southeast1.firebasedatabase.app"      */
+/* 구조
+   - 주소 ?p=<취합ID>  → Firebase  polls/<취합ID>/meta (설정) · polls/<취합ID>/votes (응답)
+   - 주소 ?new         → 새 취합 만들기 화면
+   - 주소에 아무것도 없으면 처음 만든 2027년 1월 회식 취합(hoesik/2027-01)을 그대로 보여줌 */
 const DB_URL = "https://manu-d99ff-default-rtdb.firebaseio.com";
-const ROOT = "hoesik/2027-01";
-const YEAR = 2027, MONTH = 1;
-const HOLIDAYS = { 1: "신정" };            // 2027-01-01(금)은 공휴일
+const LEGACY = { root: "hoesik/2027-01", meta: { title: "1월 회식, 언제가 좋으세요?", year: 2027, month: 1, weekends: false, off: { 1: "신정" } } };
+/* 2027년 평일 공휴일 (우주항공청 2027년 월력요항 기준). 다른 해는 '추가로 뺄 날짜'로 직접 지정 */
+const HOLIDAYS = { 2027: {
+  1: { 1: "신정" }, 2: { 8: "설 연휴", 9: "대체공휴일" }, 3: { 1: "삼일절" },
+  5: { 3: "대체공휴일", 5: "어린이날", 13: "부처님오신날" }, 7: { 19: "대체공휴일" }, 8: { 16: "대체공휴일" },
+  9: { 14: "추석 연휴", 15: "추석", 16: "추석 연휴" }, 10: { 4: "대체공휴일", 11: "대체공휴일" }, 12: { 27: "대체공휴일" } } };
 const DOW = ["일","월","화","수","목","금","토"];
 
 const $ = id => document.getElementById(id);
 const base = DB_URL.replace(/\/+$/, "");
-const live = !!base;
-const LS_NAME = "hoesik.name", LS_DEMO = "hoesik.demo";
+const LS_NAME = "hoesik.name";
 const ls = { get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
              set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} } };
+const qs = new URLSearchParams(location.search);
+const pollId = (qs.get("p") || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+const isNew = qs.has("new");
 
-let votes = {};            // key -> {name, dates:[..]}
-let myName = ls.get(LS_NAME) || "";
-let mine = new Set();
-let mineLoaded = false;    // 서버의 내 기존 응답을 한 번 읽었는지
-let dirty = false, saving = false, saveTimer = null;
+let ROOT = "", meta = null;
+let votes = {}, myName = ls.get(LS_NAME) || "", mine = new Set();
+let mineLoaded = false, dirty = false, saving = false, saveTimer = null;
+const cells = {};
 
 const keyOf = n => encodeURIComponent(n.trim()).replace(/\./g, "%2E");
-const urlFor = path => base + "/" + ROOT + "/" + path + ".json";
+const urlFor = path => base + "/" + path + ".json";
+const offOf = d => meta.off && meta.off[d];
 
-/* 달력 뼈대 */
-const cells = {};
-(function build(){
-  const grid = $("grid");
-  const last = new Date(YEAR, MONTH, 0).getDate();
-  const first = new Date(YEAR, MONTH - 1, 1).getDay();       // 0=일
-  const lead = first >= 1 && first <= 5 ? first - 1 : 0;
-  for (let i = 0; i < lead; i++){ const b = document.createElement("div"); b.className = "day blank"; grid.appendChild(b); }
+function buildCalendar(){
+  const { year, month, weekends } = meta;
+  const cols = weekends ? [0,1,2,3,4,5,6] : [1,2,3,4,5];
+  const dow = $("dow"), grid = $("grid");
+  dow.className = "dow" + (weekends ? " w7" : ""); grid.className = "grid" + (weekends ? " w7" : "");
+  cols.forEach(w => { const s = document.createElement("span"); s.textContent = DOW[w]; dow.appendChild(s); });
+  const last = new Date(year, month, 0).getDate();
+  let started = false;
   for (let d = 1; d <= last; d++){
-    const w = new Date(YEAR, MONTH - 1, d).getDay();
-    if (w === 0 || w === 6) continue;
-    const el = document.createElement(HOLIDAYS[d] ? "div" : "button");
-    el.className = "day" + (HOLIDAYS[d] ? " off" : "");
+    const w = new Date(year, month - 1, d).getDay();
+    const col = cols.indexOf(w);
+    if (col < 0) continue;
+    if (!started){ for (let i = 0; i < col; i++){ const b = document.createElement("div"); b.className = "day blank"; grid.appendChild(b); } started = true; }
+    const off = offOf(d);
+    const el = document.createElement(off ? "div" : "button");
+    el.className = "day" + (off ? " off" : "");
     const n = document.createElement("span"); n.className = "n"; n.textContent = d;
     const c = document.createElement("span"); c.className = "c";
     const t = document.createElement("span"); t.className = "tag";
     el.append(n, c, t);
-    if (HOLIDAYS[d]) { c.textContent = HOLIDAYS[d]; }
+    if (off) c.textContent = String(off).slice(0, 6);
     else { el.type = "button"; el.addEventListener("click", () => toggle(d)); cells[d] = { el, c, t }; }
     grid.appendChild(el);
   }
-})();
+}
 
 function tally(){
   const all = Object.assign({}, votes);
@@ -180,11 +242,11 @@ function render(){
     const { el, c, t } = cells[d], n = (by[d] || []).length;
     const on = mine.has(+d), best = max > 0 && n === max;
     el.classList.toggle("on", on); el.classList.toggle("best", best);
-    el.style.setProperty("--a", people.length ? (0.06 + 0.34 * n / Math.max(max, 1)) * (n ? 1 : 0) : 0);
+    el.style.setProperty("--a", n ? 0.06 + 0.34 * n / Math.max(max, 1) : 0);
     c.textContent = n ? n + "명" : "";
     t.textContent = best ? "최다" : "";
     el.setAttribute("aria-pressed", on);
-    el.setAttribute("aria-label", `1월 ${d}일, ${n}명 가능${on ? ", 내가 선택함" : ""}`);
+    el.setAttribute("aria-label", `${meta.month}월 ${d}일, ${n}명 가능${on ? ", 내가 선택함" : ""}`);
   }
   const rank = $("rank"); rank.textContent = "";
   const sorted = Object.keys(by).map(Number).sort((a, b) => by[b].length - by[a].length || a - b).slice(0, 5);
@@ -197,7 +259,7 @@ function render(){
     const li = document.createElement("li"); if (by[d].length === max) li.className = "first";
     const top = document.createElement("div"); top.className = "top";
     const dd = document.createElement("span"); dd.className = "d";
-    dd.textContent = `1월 ${d}일 (${DOW[new Date(YEAR, MONTH - 1, d).getDay()]})`;
+    dd.textContent = `${meta.month}월 ${d}일 (${DOW[new Date(meta.year, meta.month - 1, d).getDay()]})`;
     const k = document.createElement("span"); k.className = "k"; k.textContent = `${by[d].length} / ${people.length}명`;
     top.append(dd, k);
     const who = document.createElement("div"); who.className = "who"; who.textContent = by[d].join(", ");
@@ -216,7 +278,7 @@ function render(){
 
 function toggle(d){
   if (!myName){ openModal(); return; }
-  if (live && !mineLoaded){ toast("잠시만요, 기존 응답을 불러오는 중이에요"); return; }
+  if (!mineLoaded){ toast("잠시만요, 기존 응답을 불러오는 중이에요"); return; }
   mine.has(d) ? mine.delete(d) : mine.add(d);
   dirty = true; render();
   clearTimeout(saveTimer); saveTimer = setTimeout(save, 500);
@@ -225,13 +287,10 @@ function toggle(d){
 async function save(){
   if (saving){ saveTimer = setTimeout(save, 300); return; }
   const body = { name: myName, dates: [...mine].sort((a, b) => a - b), t: Date.now() };
-  if (!live){
-    votes[keyOf(myName)] = body; ls.set(LS_DEMO, JSON.stringify(votes)); dirty = false; status("내 기기에 저장됨"); return;
-  }
   saving = true; status("저장 중…");
   const sent = JSON.stringify(body.dates);
   try{
-    const r = await fetch(urlFor("votes/" + encodeURIComponent(keyOf(myName))), { method: "PUT", body: JSON.stringify(body) });
+    const r = await fetch(urlFor(ROOT + "/votes/" + encodeURIComponent(keyOf(myName))), { method: "PUT", body: JSON.stringify(body) });
     if (!r.ok) throw new Error(r.status);
     votes[keyOf(myName)] = body;
     if (JSON.stringify([...mine].sort((a, b) => a - b)) === sent) dirty = false;
@@ -241,12 +300,8 @@ async function save(){
 }
 
 async function load(){
-  if (!live){
-    try{ votes = JSON.parse(ls.get(LS_DEMO) || "{}") || {}; }catch(e){ votes = {}; }
-    adoptMine(); render(); status("미리보기"); return;
-  }
   try{
-    const r = await fetch(urlFor("votes"), { cache: "no-store" });
+    const r = await fetch(urlFor(ROOT + "/votes"), { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     votes = (await r.json()) || {};
     adoptMine(); render();
@@ -279,12 +334,81 @@ $("nameForm").addEventListener("submit", async e => {
   adoptMine(); render(); load();
 });
 
-$("demo").hidden = live;
-render();
-load();
-if (live) setInterval(() => { if (!document.hidden) load(); }, 5000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && live) load(); });
-if (!myName) openModal();
+function startPoll(){
+  document.title = meta.title;
+  $("pTitle").textContent = meta.title;
+  $("pSub").textContent = `${meta.year}년 ${meta.month}월 중 참석 가능한 날짜를 모두 눌러 주세요.`;
+  $("viewPoll").hidden = false;
+  buildCalendar(); render(); load();
+  setInterval(() => { if (!document.hidden) load(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+  if (!myName) openModal();
+}
+
+function validMeta(m){
+  return m && typeof m.title === "string" && Number.isInteger(m.year) && m.year > 2000 && m.year < 2100 && Number.isInteger(m.month) && m.month >= 1 && m.month <= 12;
+}
+
+/* ───── 새 취합 만들기 ───── */
+function startNew(){
+  document.title = "새 날짜 취합 만들기";
+  $("viewNew").hidden = false;
+  const now = new Date(), nx = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  $("fMonth").value = nx.getFullYear() + "-" + String(nx.getMonth() + 1).padStart(2, "0");
+  let link = "";
+  $("newForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = $("newErr"); err.textContent = "";
+    const title = $("fTitle").value.trim();
+    const mm = /^(\d{4})-(\d{2})$/.exec($("fMonth").value.trim());
+    if (!title){ err.textContent = "제목을 입력해 주세요."; return; }
+    if (!mm){ err.textContent = "월을 2027-02 형식으로 골라 주세요."; return; }
+    const year = +mm[1], month = +mm[2], last = new Date(year, month, 0).getDate();
+    if (month < 1 || month > 12){ err.textContent = "월이 올바르지 않아요."; return; }
+    const off = {};
+    if ($("fHoliday").checked){ const h = (HOLIDAYS[year] || {})[month] || {}; for (const d in h) off[d] = h[d]; }
+    for (const tok of $("fExclude").value.split(/[,\s]+/).filter(Boolean)){
+      const d = +tok;
+      if (!Number.isInteger(d) || d < 1 || d > last){ err.textContent = `뺄 날짜 '${tok}'는 1~${last} 사이 숫자로 적어 주세요.`; return; }
+      if (!off[d]) off[d] = "제외";
+    }
+    const id = month + "m-" + Math.random().toString(36).slice(2, 8);
+    const m = { title, year, month, weekends: $("fWeekend").checked, off, created: Date.now() };
+    $("fGo").disabled = true; $("fGo").textContent = "만드는 중…";
+    try{
+      const r = await fetch(urlFor("polls/" + id + "/meta"), { method: "PUT", body: JSON.stringify(m) });
+      if (!r.ok) throw new Error(r.status);
+      link = location.origin + location.pathname + "?p=" + id;
+      $("madeLink").textContent = link; $("open").href = "?p=" + id;
+      $("newForm").hidden = true; $("made").hidden = false;
+    }catch(ex){
+      err.textContent = "만들지 못했어요. 인터넷 연결이나 Firebase 규칙을 확인해 주세요.";
+      $("fGo").disabled = false; $("fGo").textContent = "링크 만들기";
+    }
+  });
+  $("copy").addEventListener("click", async () => {
+    try{ await navigator.clipboard.writeText(link); toast("링크를 복사했어요"); }
+    catch(e){ toast("복사가 안 되면 링크를 길게 눌러 복사해 주세요"); }
+  });
+}
+
+(async function boot(){
+  if (isNew) return startNew();
+  if (!pollId){ ROOT = LEGACY.root; meta = LEGACY.meta; return startPoll(); }
+  ROOT = "polls/" + pollId;
+  $("viewPoll").hidden = false;
+  try{
+    const r = await fetch(urlFor(ROOT + "/meta"), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const m = await r.json();
+    if (!validMeta(m)){ $("viewPoll").hidden = true; $("viewMissing").hidden = false; return; }
+    meta = { title: m.title.slice(0, 60), year: m.year, month: m.month, weekends: !!m.weekends, off: (m.off && typeof m.off === "object") ? m.off : {} };
+    startPoll();
+  }catch(e){
+    $("pTitle").textContent = "불러오지 못했어요";
+    $("pSub").textContent = "인터넷 연결을 확인하고 새로고침해 주세요.";
+  }
+})();
 </script>
 </body>
 </html>
