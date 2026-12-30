@@ -90,6 +90,22 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
 .grid.w7,.dow.w7{grid-template-columns:repeat(7,1fr);gap:4px}
 .grid.w7 .day{min-height:64px}
 .grid.w7 .day .n{font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 8px;text-align:center}
+.stat b{display:block;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat span{font-size:12px;color:var(--sub)}
+.plist{display:flex;flex-direction:column;gap:10px}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.pcard h3{margin:0;font-size:16px;font-weight:700;word-break:break-word}
+.pcard .m{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.pcard .nums{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
+.pcard .nums b{font-variant-numeric:tabular-nums;color:var(--accent)}
+.pcard details{font-size:13px;color:var(--sub)}
+.pcard summary{cursor:pointer;padding:4px 0}
+.pcard .acts{display:flex;gap:8px}
+.pcard .acts a,.pcard .acts button{flex:1;border:1.5px solid var(--line);background:none;border-radius:10px;padding:9px;font-size:14px;font-weight:600;text-align:center;text-decoration:none;color:var(--ink);cursor:pointer}
+.pcard .acts .del{color:#c0392b}
+.pcard .acts .del.sure{background:#c0392b;border-color:#c0392b;color:#fff}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -147,11 +163,26 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
     <button class="go" type="button" id="copy">링크 복사</button>
     <a class="ghost" id="open" href="#">취합 화면 열기</a>
   </div>
+  <div class="foot"><a href="?admin">취합 관리 (사용 현황)</a></div>
 </div>
 
 <div class="wrap" id="viewMissing" hidden>
   <header><h1>취합을 찾을 수 없어요</h1><p class="sub">링크가 잘못됐거나 삭제된 취합이에요.</p></header>
   <a class="go" href="?new">새 취합 만들기</a>
+</div>
+
+<div class="wrap" id="viewAdmin" hidden>
+  <header>
+    <h1>취합 관리</h1>
+    <p class="sub" id="aSub">불러오는 중…</p>
+  </header>
+  <div class="stats">
+    <div class="stat"><b id="sPolls">–</b><span>취합 수</span></div>
+    <div class="stat"><b id="sResp">–</b><span>응답 수</span></div>
+    <div class="stat"><b id="sPeople">–</b><span>참여한 이름</span></div>
+  </div>
+  <div class="plist" id="plist"></div>
+  <div class="foot"><a href="?new">+ 새 취합 만들기</a></div>
 </div>
 
 <div class="modal" id="modal" hidden>
@@ -187,6 +218,7 @@ const ls = { get(k){ try{ return localStorage.getItem(k) }catch(e){ return null 
 const qs = new URLSearchParams(location.search);
 const pollId = (qs.get("p") || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
 const isNew = qs.has("new");
+const isAdmin = qs.has("admin");
 
 let ROOT = "", meta = null;
 let votes = {}, myName = ls.get(LS_NAME) || "", mine = new Set();
@@ -392,7 +424,80 @@ function startNew(){
   });
 }
 
+/* ───── 관리 화면 (?admin) ───── */
+const fmt = t => t ? new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+async function startAdmin(){
+  document.title = "취합 관리";
+  $("viewAdmin").hidden = false;
+  let polls, legacy;
+  try{
+    const [a, b] = await Promise.all([
+      fetch(urlFor("polls"), { cache: "no-store" }),
+      fetch(urlFor(LEGACY.root + "/votes"), { cache: "no-store" })
+    ]);
+    if (a.status === 401 || a.status === 403){ $("aSub").textContent = "Firebase 규칙에서 polls 전체 읽기가 막혀 있어 목록을 볼 수 없어요. 규칙의 polls 부분을 { \".read\": true, \".write\": true } 로 바꿔 주세요."; return; }
+    if (!a.ok) throw new Error(a.status);
+    polls = (await a.json()) || {};
+    legacy = b.ok ? ((await b.json()) || {}) : {};
+  }catch(e){ $("aSub").textContent = "불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요."; return; }
+
+  const rows = [{ id: "", meta: LEGACY.meta, votes: legacy }];
+  for (const id in polls){ const p = polls[id]; if (p && validMeta(p.meta)) rows.push({ id, meta: p.meta, votes: p.votes || {} }); }
+  rows.forEach(r => {
+    r.people = Object.values(r.votes).filter(v => v && typeof v.name === "string");
+    r.last = Math.max(0, ...r.people.map(v => +v.t || 0));
+    const by = {};
+    r.people.forEach(v => (Array.isArray(v.dates) ? v.dates : []).forEach(d => by[d] = (by[d] || 0) + 1));
+    const top = Object.keys(by).map(Number).sort((x, y) => by[y] - by[x] || x - y)[0];
+    r.top = top ? `${r.meta.month}/${top} (${by[top]}명)` : "–";
+  });
+  rows.sort((x, y) => (y.last || y.meta.created || 0) - (x.last || x.meta.created || 0));
+
+  const names = new Set(); let resp = 0;
+  rows.forEach(r => r.people.forEach(v => { names.add(v.name); resp++; }));
+  $("sPolls").textContent = rows.length; $("sResp").textContent = resp; $("sPeople").textContent = names.size;
+  $("aSub").textContent = "최근 응답이 있었던 순서로 보여줘요.";
+
+  const list = $("plist"); list.textContent = "";
+  rows.forEach(r => {
+    const card = document.createElement("div"); card.className = "pcard";
+    const h = document.createElement("h3"); h.textContent = String(r.meta.title).slice(0, 60);
+    const m = document.createElement("div"); m.className = "m";
+    m.textContent = `${r.meta.year}년 ${r.meta.month}월 · 만든 날 ${r.meta.created ? fmt(r.meta.created) : "–"} · 최근 응답 ${fmt(r.last)}`;
+    const nums = document.createElement("div"); nums.className = "nums";
+    [["참여", r.people.length + "명"], ["최다 날짜", r.top]].forEach(([k, v]) => {
+      const s = document.createElement("span"); s.textContent = k + " "; const b = document.createElement("b"); b.textContent = v; s.appendChild(b); nums.appendChild(s);
+    });
+    card.append(h, m, nums);
+    if (r.people.length){
+      const det = document.createElement("details"); const sum = document.createElement("summary"); sum.textContent = "참여자 보기";
+      const body = document.createElement("div");
+      body.textContent = r.people.slice().sort((x, y) => (y.t || 0) - (x.t || 0)).map(v => `${v.name} (${(Array.isArray(v.dates) ? v.dates.length : 0)}일 · ${fmt(v.t)})`).join(", ");
+      det.append(sum, body); card.appendChild(det);
+    }
+    const acts = document.createElement("div"); acts.className = "acts";
+    const open = document.createElement("a"); open.textContent = "열기"; open.href = r.id ? "?p=" + r.id : location.pathname;
+    acts.appendChild(open);
+    if (r.id){
+      const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = "삭제";
+      let armed = false, timer;
+      del.addEventListener("click", async () => {
+        if (!armed){ armed = true; del.classList.add("sure"); del.textContent = "정말 삭제 (되돌릴 수 없음)"; timer = setTimeout(() => { armed = false; del.classList.remove("sure"); del.textContent = "삭제"; }, 4000); return; }
+        clearTimeout(timer); del.disabled = true; del.textContent = "삭제 중…";
+        try{
+          const x = await fetch(urlFor("polls/" + r.id), { method: "DELETE" });
+          if (!x.ok) throw new Error(x.status);
+          card.remove(); toast("삭제했어요");
+        }catch(e){ del.disabled = false; armed = false; del.classList.remove("sure"); del.textContent = "삭제"; toast("삭제하지 못했어요"); }
+      });
+      acts.appendChild(del);
+    }
+    card.appendChild(acts); list.appendChild(card);
+  });
+}
+
 (async function boot(){
+  if (isAdmin) return startAdmin();
   if (isNew) return startNew();
   if (!pollId){ ROOT = LEGACY.root; meta = LEGACY.meta; return startPoll(); }
   ROOT = "polls/" + pollId;
