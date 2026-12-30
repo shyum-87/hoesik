@@ -78,7 +78,7 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
 .form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
 .form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .form label.row{flex-direction:row;align-items:center;gap:10px;font-weight:500}
-.form input[type=text],.form input[type=month]{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 12px;font-size:16px;width:100%;font-weight:400}
+.form input[type=text],.form input[type=month],.form input[type=password]{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 12px;font-size:16px;width:100%;font-weight:400}
 .form input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
 .form small{color:var(--sub);font-weight:400}
 .go{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:12px;font-weight:700;font-size:16px;cursor:pointer;text-align:center;text-decoration:none;display:block}
@@ -176,6 +176,18 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
     <h1>취합 관리</h1>
     <p class="sub" id="aSub">불러오는 중…</p>
   </header>
+  <form class="form" id="gate" hidden>
+    <b id="gTitle">관리자 비밀번호</b>
+    <label>비밀번호
+      <input type="password" id="gPw" autocomplete="current-password" maxlength="64">
+    </label>
+    <label id="gPw2Wrap" hidden>비밀번호 확인
+      <input type="password" id="gPw2" autocomplete="new-password" maxlength="64">
+    </label>
+    <div class="err" id="gErr"></div>
+    <button class="go" type="submit" id="gGo">들어가기</button>
+  </form>
+  <div id="aBody" hidden style="display:flex;flex-direction:column;gap:20px">
   <div class="stats">
     <div class="stat"><b id="sPolls">–</b><span>취합 수</span></div>
     <div class="stat"><b id="sResp">–</b><span>응답 수</span></div>
@@ -183,6 +195,7 @@ section h2{font-size:16px;font-weight:700;margin:0 0 8px}
   </div>
   <div class="plist" id="plist"></div>
   <div class="foot"><a href="?new">+ 새 취합 만들기</a></div>
+  </div>
 </div>
 
 <div class="modal" id="modal" hidden>
@@ -426,9 +439,51 @@ function startNew(){
 
 /* ───── 관리 화면 (?admin) ───── */
 const fmt = t => t ? new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+async function sha(text){
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("hoesik-admin:" + text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+const ss = { get(k){ try{ return sessionStorage.getItem(k) }catch(e){ return null } }, set(k,v){ try{ sessionStorage.setItem(k,v) }catch(e){} } };
 async function startAdmin(){
   document.title = "취합 관리";
   $("viewAdmin").hidden = false;
+  let stored;
+  try{
+    const r = await fetch(urlFor("admin/hash"), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    stored = await r.json();
+  }catch(e){ $("aSub").textContent = "불러오지 못했어요. 인터넷 연결이나 Firebase 규칙을 확인해 주세요."; return; }
+  if (typeof stored === "string" && stored && ss.get("hoesik.admin") === stored) return showAdmin();
+  const first = !(typeof stored === "string" && stored);
+  $("gate").hidden = false;
+  $("gPw2Wrap").hidden = !first;
+  $("gPw").autocomplete = first ? "new-password" : "current-password";
+  $("gTitle").textContent = first ? "관리자 비밀번호 정하기" : "관리자 비밀번호";
+  $("gGo").textContent = first ? "비밀번호 저장하고 들어가기" : "들어가기";
+  $("aSub").textContent = first ? "처음 한 번만 정하면 돼요. 다음부터는 이 비밀번호로 들어옵니다." : "비밀번호를 입력해 주세요.";
+  $("gate").addEventListener("submit", async e => {
+    e.preventDefault();
+    const err = $("gErr"); err.textContent = "";
+    const pw = $("gPw").value;
+    if (first){
+      if (pw.length < 4){ err.textContent = "4자 이상으로 정해 주세요."; return; }
+      if (pw !== $("gPw2").value){ err.textContent = "두 비밀번호가 서로 달라요."; return; }
+    }
+    $("gGo").disabled = true;
+    try{
+      const h = await sha(pw);
+      if (first){
+        const r = await fetch(urlFor("admin/hash"), { method: "PUT", body: JSON.stringify(h) });
+        if (!r.ok) throw new Error("save");
+      } else if (h !== stored){ err.textContent = "비밀번호가 맞지 않아요."; $("gGo").disabled = false; return; }
+      ss.set("hoesik.admin", h);
+      $("gPw").value = ""; $("gPw2").value = ""; $("gate").hidden = true;
+      showAdmin();
+    }catch(ex){ err.textContent = "저장하지 못했어요. 이미 다른 비밀번호가 정해졌을 수 있으니 새로고침해 주세요."; $("gGo").disabled = false; }
+  });
+}
+async function showAdmin(){
+  $("aBody").hidden = false; $("aSub").textContent = "불러오는 중…";
   let polls, legacy;
   try{
     const [a, b] = await Promise.all([
