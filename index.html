@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1월 회식 날짜 정하기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+/* 레이아웃: 한 화면 폭 520px 컬럼. 위에서부터 이름 → 월~금 5열 달력 → 순위 → 참여자 */
+:root{
+  --bg:#f3f5f1; --card:#ffffff; --ink:#18231d; --sub:#667268; --line:#dfe5dc;
+  --accent:#1f7a4d; --accent-ink:#ffffff; --heat:31,122,77; --best:#e08a00; --off:#eceee9;
+  --font:"Pretendard",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111613; --card:#1a211c; --ink:#e9efe9; --sub:#93a096; --line:#2b352e;
+  --accent:#49b97f; --accent-ink:#0d1a12; --heat:73,185,127; --best:#f2a93b; --off:#171c18;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);line-height:1.5;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--best);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:520px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:20px}
+
+header h1{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--sub);font-size:14px}
+.me{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:15px}
+.me b{font-weight:700}
+.link{background:none;border:0;padding:6px 4px;color:var(--accent);font-weight:600;font-size:14px;cursor:pointer}
+.banner{background:var(--card);border:1px dashed var(--best);border-radius:12px;padding:10px 14px;font-size:13px;color:var(--sub)}
+.banner b{color:var(--best)}
+
+.cal{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.dow,.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.dow{margin-bottom:6px;text-align:center;font-size:12px;font-weight:600;color:var(--sub)}
+.day{position:relative;min-height:74px;border:1.5px solid var(--line);border-radius:12px;background:rgba(var(--heat),var(--a,0));padding:6px 4px 5px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;transition:transform .08s}
+.day:active{transform:scale(.96)}
+.day .n{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.day .c{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;min-height:18px}
+.day .tag{font-size:10px;font-weight:700;color:var(--best);min-height:14px;line-height:14px}
+.day.on{border-color:var(--accent);border-width:2.5px;padding:5px 3px 4px}
+.day.on::after{content:"✓";position:absolute;top:3px;right:5px;font-size:12px;font-weight:800;color:var(--accent)}
+.day.best{box-shadow:0 0 0 2px var(--best) inset;border-color:var(--best)}
+.day.blank{visibility:hidden}
+.day.off{background:var(--off);cursor:default;color:var(--sub)}
+.day.off .n{font-weight:500;text-decoration:line-through}
+.hint{margin:10px 2px 0;font-size:13px;color:var(--sub);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+section h2{font-size:16px;font-weight:700;margin:0 0 8px}
+.rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rank li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.rank .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rank .d{font-weight:700}
+.rank .k{font-size:14px;color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
+.rank .who{font-size:13px;color:var(--sub);margin-top:2px;word-break:keep-all}
+.rank li.first{border-color:var(--best)}
+.empty{color:var(--sub);font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.people{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}
+.chip small{color:var(--sub)}
+
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal[hidden]{display:none}
+.box{background:var(--card);border-radius:16px;padding:22px 20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+.box h2{margin:0;font-size:20px;font-weight:800}
+.box p{margin:0;font-size:14px;color:var(--sub)}
+.box input{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:12px;font-size:17px;width:100%}
+.box .go{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:12px;font-weight:700;font-size:16px;cursor:pointer}
+.err{color:#c0392b;font-size:13px;min-height:18px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:13px;padding:8px 14px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>1월 회식, 언제가 좋으세요?</h1>
+    <p>2027년 1월 평일 중 참석 가능한 날짜를 모두 눌러 주세요.</p>
+  </header>
+
+  <div class="me"><span><b id="meName">이름 미입력</b> 님으로 참여 중</span><button class="link" id="rename" type="button">이름 바꾸기</button></div>
+  <div class="banner" id="demo" hidden><b>미리보기 모드</b> · 아직 공용 저장소가 연결되지 않아 내 기기에만 저장돼요.</div>
+
+  <div class="cal">
+    <div class="dow"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span></div>
+    <div class="grid" id="grid"></div>
+    <div class="hint"><span>✓ 내가 고른 날 · 색이 진할수록 많이 가능</span><span id="status">불러오는 중…</span></div>
+  </div>
+
+  <section>
+    <h2>가장 많이 되는 날</h2>
+    <ol class="rank" id="rank"></ol>
+  </section>
+
+  <section>
+    <h2>참여한 사람 <span id="pc"></span></h2>
+    <div class="people" id="people"></div>
+  </section>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <form class="box" id="nameForm">
+    <h2>이름을 알려주세요</h2>
+    <p>다른 분들이 알아볼 수 있는 이름으로 적어 주세요. 같은 이름이 있으면 '김민수B'처럼 구분해 주세요.</p>
+    <input id="nameInput" maxlength="12" autocomplete="off" placeholder="예: 김민수" aria-label="이름">
+    <div class="err" id="nameErr"></div>
+    <button class="go" type="submit">시작하기</button>
+  </form>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ───────── 설정: Firebase Realtime Database 주소를 여기에 붙여넣으세요 ─────────
+   예) "https://my-project-default-rtdb.asia-southeast1.firebasedatabase.app"      */
+const DB_URL = "https://manu-d99ff-default-rtdb.firebaseio.com";
+const ROOT = "hoesik/2027-01";
+const YEAR = 2027, MONTH = 1;
+const HOLIDAYS = { 1: "신정" };            // 2027-01-01(금)은 공휴일
+const DOW = ["일","월","화","수","목","금","토"];
+
+const $ = id => document.getElementById(id);
+const base = DB_URL.replace(/\/+$/, "");
+const live = !!base;
+const LS_NAME = "hoesik.name", LS_DEMO = "hoesik.demo";
+const ls = { get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
+             set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} } };
+
+let votes = {};            // key -> {name, dates:[..]}
+let myName = ls.get(LS_NAME) || "";
+let mine = new Set();
+let mineLoaded = false;    // 서버의 내 기존 응답을 한 번 읽었는지
+let dirty = false, saving = false, saveTimer = null;
+
+const keyOf = n => encodeURIComponent(n.trim()).replace(/\./g, "%2E");
+const urlFor = path => base + "/" + ROOT + "/" + path + ".json";
+
+/* 달력 뼈대 */
+const cells = {};
+(function build(){
+  const grid = $("grid");
+  const last = new Date(YEAR, MONTH, 0).getDate();
+  const first = new Date(YEAR, MONTH - 1, 1).getDay();       // 0=일
+  const lead = first >= 1 && first <= 5 ? first - 1 : 0;
+  for (let i = 0; i < lead; i++){ const b = document.createElement("div"); b.className = "day blank"; grid.appendChild(b); }
+  for (let d = 1; d <= last; d++){
+    const w = new Date(YEAR, MONTH - 1, d).getDay();
+    if (w === 0 || w === 6) continue;
+    const el = document.createElement(HOLIDAYS[d] ? "div" : "button");
+    el.className = "day" + (HOLIDAYS[d] ? " off" : "");
+    const n = document.createElement("span"); n.className = "n"; n.textContent = d;
+    const c = document.createElement("span"); c.className = "c";
+    const t = document.createElement("span"); t.className = "tag";
+    el.append(n, c, t);
+    if (HOLIDAYS[d]) { c.textContent = HOLIDAYS[d]; }
+    else { el.type = "button"; el.addEventListener("click", () => toggle(d)); cells[d] = { el, c, t }; }
+    grid.appendChild(el);
+  }
+})();
+
+function tally(){
+  const all = Object.assign({}, votes);
+  if (myName && (mineLoaded || dirty)) all[keyOf(myName)] = { name: myName, dates: [...mine] };
+  const by = {};
+  for (const k in all){
+    const v = all[k]; if (!v || typeof v.name !== "string") continue;
+    for (const d of (Array.isArray(v.dates) ? v.dates : [])) if (cells[d]) (by[d] = by[d] || []).push(v.name);
+  }
+  return { all, by };
+}
+
+function render(){
+  const { all, by } = tally();
+  const people = Object.values(all).filter(v => v && typeof v.name === "string");
+  const max = Math.max(0, ...Object.values(by).map(a => a.length));
+  for (const d in cells){
+    const { el, c, t } = cells[d], n = (by[d] || []).length;
+    const on = mine.has(+d), best = max > 0 && n === max;
+    el.classList.toggle("on", on); el.classList.toggle("best", best);
+    el.style.setProperty("--a", people.length ? (0.06 + 0.34 * n / Math.max(max, 1)) * (n ? 1 : 0) : 0);
+    c.textContent = n ? n + "명" : "";
+    t.textContent = best ? "최다" : "";
+    el.setAttribute("aria-pressed", on);
+    el.setAttribute("aria-label", `1월 ${d}일, ${n}명 가능${on ? ", 내가 선택함" : ""}`);
+  }
+  const rank = $("rank"); rank.textContent = "";
+  const sorted = Object.keys(by).map(Number).sort((a, b) => by[b].length - by[a].length || a - b).slice(0, 5);
+  if (!sorted.length){
+    const e = document.createElement("div"); e.className = "empty";
+    e.textContent = "아직 선택된 날짜가 없어요. 달력에서 되는 날을 눌러 주세요.";
+    rank.appendChild(e);
+  }
+  for (const d of sorted){
+    const li = document.createElement("li"); if (by[d].length === max) li.className = "first";
+    const top = document.createElement("div"); top.className = "top";
+    const dd = document.createElement("span"); dd.className = "d";
+    dd.textContent = `1월 ${d}일 (${DOW[new Date(YEAR, MONTH - 1, d).getDay()]})`;
+    const k = document.createElement("span"); k.className = "k"; k.textContent = `${by[d].length} / ${people.length}명`;
+    top.append(dd, k);
+    const who = document.createElement("div"); who.className = "who"; who.textContent = by[d].join(", ");
+    li.append(top, who); rank.appendChild(li);
+  }
+  const box = $("people"); box.textContent = "";
+  $("pc").textContent = people.length ? `(${people.length}명)` : "";
+  if (!people.length){ const e = document.createElement("div"); e.className = "empty"; e.textContent = "첫 번째로 참여해 보세요."; box.appendChild(e); }
+  people.sort((a, b) => a.name.localeCompare(b.name, "ko")).forEach(v => {
+    const s = document.createElement("span"); s.className = "chip"; s.textContent = v.name + " ";
+    const sm = document.createElement("small"); sm.textContent = (Array.isArray(v.dates) ? v.dates.length : 0) + "일"; s.appendChild(sm);
+    box.appendChild(s);
+  });
+  $("meName").textContent = myName || "이름 미입력";
+}
+
+function toggle(d){
+  if (!myName){ openModal(); return; }
+  if (live && !mineLoaded){ toast("잠시만요, 기존 응답을 불러오는 중이에요"); return; }
+  mine.has(d) ? mine.delete(d) : mine.add(d);
+  dirty = true; render();
+  clearTimeout(saveTimer); saveTimer = setTimeout(save, 500);
+}
+
+async function save(){
+  if (saving){ saveTimer = setTimeout(save, 300); return; }
+  const body = { name: myName, dates: [...mine].sort((a, b) => a - b), t: Date.now() };
+  if (!live){
+    votes[keyOf(myName)] = body; ls.set(LS_DEMO, JSON.stringify(votes)); dirty = false; status("내 기기에 저장됨"); return;
+  }
+  saving = true; status("저장 중…");
+  const sent = JSON.stringify(body.dates);
+  try{
+    const r = await fetch(urlFor("votes/" + encodeURIComponent(keyOf(myName))), { method: "PUT", body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    votes[keyOf(myName)] = body;
+    if (JSON.stringify([...mine].sort((a, b) => a - b)) === sent) dirty = false;
+    status("저장됨 ✓");
+  }catch(e){ status("저장 실패 · 다시 시도해 주세요"); toast("저장에 실패했어요. 인터넷 연결을 확인해 주세요."); }
+  saving = false;
+}
+
+async function load(){
+  if (!live){
+    try{ votes = JSON.parse(ls.get(LS_DEMO) || "{}") || {}; }catch(e){ votes = {}; }
+    adoptMine(); render(); status("미리보기"); return;
+  }
+  try{
+    const r = await fetch(urlFor("votes"), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    votes = (await r.json()) || {};
+    adoptMine(); render();
+    if (!dirty && !saving) status("실시간 반영 중");
+  }catch(e){ status("불러오기 실패 · 재시도 중"); }
+}
+
+function adoptMine(){
+  if (!myName || dirty) return;
+  const v = votes[keyOf(myName)];
+  mine = new Set(v && Array.isArray(v.dates) ? v.dates.map(Number) : []);
+  mineLoaded = true;
+}
+
+function status(s){ $("status").textContent = s; }
+let toastT; function toast(s){ const t = $("toast"); t.textContent = s; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2200); }
+
+function openModal(){ $("nameInput").value = myName; $("nameErr").textContent = ""; $("modal").hidden = false; setTimeout(() => $("nameInput").focus(), 50); }
+$("rename").addEventListener("click", openModal);
+$("nameForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const n = $("nameInput").value.trim().replace(/\s+/g, " ");
+  if (!n){ $("nameErr").textContent = "이름을 입력해 주세요."; return; }
+  if (/[\/#$\[\]]/.test(n)){ $("nameErr").textContent = "/ # $ [ ] 문자는 쓸 수 없어요."; return; }
+  if (n !== myName){
+    if (dirty){ clearTimeout(saveTimer); await save(); }
+    myName = n; ls.set(LS_NAME, n); mine = new Set(); mineLoaded = false; dirty = false;
+  }
+  $("modal").hidden = true;
+  adoptMine(); render(); load();
+});
+
+$("demo").hidden = live;
+render();
+load();
+if (live) setInterval(() => { if (!document.hidden) load(); }, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && live) load(); });
+if (!myName) openModal();
+</script>
+</body>
+</html>
